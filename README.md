@@ -37,14 +37,35 @@ Las dependencias apuntan hacia el dominio: `Application` depende de `Domain`; `I
 
 ## MySQL local
 
-Requiere Docker Compose:
+La cadena de conexión de `appsettings.json` coincide con las credenciales de desarrollo del Compose. Para otros entornos, sobrescríbela con la variable `ConnectionStrings__MySql`; no reutilices las credenciales locales fuera del equipo.
 
 ```bash
-docker compose up -d
+docker compose up -d --wait
+$dotnet = Join-Path $env:LOCALAPPDATA 'Programs\dotnet8\dotnet.exe'
+& $dotnet tool restore
+& $dotnet run --project .\backend\src\NetflixWatchLists.Api\NetflixWatchLists.Api.csproj
 ```
 
-La instancia local expone MySQL en `localhost:3306`, crea la base `netflix_watchlists` y persiste los datos en el volumen `mysql_data`. Las credenciales del Compose son exclusivamente para desarrollo local.
+MySQL escucha en `localhost:3307` (el puerto interno del contenedor sigue siendo `3306`, para no interferir con instalaciones locales), crea `netflix_watchlists` y persiste los datos en el volumen `mysql_data`. Al arrancar, la API aplica las migraciones EF Core. El perfil de lanzamiento usa el entorno `Development`; en ese entorno se insertan datos de demostración únicamente cuando la base está vacía:
+
+- Usuarios: `demo@watchlists.local` y `maria@watchlists.local`
+- Contraseña para ambos: `Demo123!`
+- 12 géneros, 13 películas/series y dos listas con contenido
+
+Las contraseñas se guardan usando el hasher de ASP.NET Core Identity. No uses las cuentas ni credenciales de demostración en producción. El seeding está desactivado fuera de `Development`.
+
+Para crear una migración nueva, restaura la herramienta local con `dotnet tool restore` y ejecuta:
+
+```powershell
+$dotnet = Join-Path $env:LOCALAPPDATA 'Programs\dotnet8\dotnet.exe'
+& $dotnet ef migrations add NombreMigracion `
+  --project .\backend\src\NetflixWatchLists.Infrastructure\NetflixWatchLists.Infrastructure.csproj `
+  --startup-project .\backend\src\NetflixWatchLists.Api\NetflixWatchLists.Api.csproj `
+  --output-dir Persistence\Migrations
+```
+
+En equipos donde `dotnet --version` ya apunte al SDK 8, se puede sustituir `$dotnet` por `dotnet`.
 
 ## Estado de desarrollo
 
-La estructura inicial, el modelo relacional y el mapeo EF Core corresponden a la Fase 1. La configuración completa de conexión, las migraciones, el seeding, los servicios/endpoints y la inicialización de la API se completarán en fases posteriores.
+Las Fases 1 y 2 incluyen la estructura, el modelo, la conexión MySQL, la migración inicial y el seeding de desarrollo. Los servicios, endpoints de negocio, autenticación y pruebas de la lógica se completarán en fases posteriores.

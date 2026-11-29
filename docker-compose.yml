@@ -10,11 +10,12 @@ services:
       MYSQL_PASSWORD: local_app_password
     command: --character-set-server=utf8mb4 --collation-server=utf8mb4_0900_ai_ci
     ports:
-      - "3306:3306"
+      - "3307:3306"
     volumes:
       - mysql_data:/var/lib/mysql
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-plocal_root_password"]
+      start_period: 6m
       interval: 5s
       timeout: 5s
       retries: 10
