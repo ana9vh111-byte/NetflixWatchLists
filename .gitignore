@@ -1,0 +1,14 @@
+# .NET
+**/bin/
+**/obj/
+.vs/
+*.user
+*.suo
+
+# Vue / Node
+**/node_modules/
+**/dist/
+npm-debug.log*
+
+# Test output
+**/TestResults/
