@@ -41,6 +41,14 @@ La cadena de conexión de `appsettings.json` coincide con las credenciales de de
 
 ```bash
 docker compose up -d --wait
+```
+
+En PowerShell, crea una clave aleatoria para esta sesión y arranca la API:
+
+```powershell
+$bytes = New-Object byte[] 32
+[System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+$env:Jwt__SigningKey = [Convert]::ToBase64String($bytes)
 $dotnet = Join-Path $env:LOCALAPPDATA 'Programs\dotnet8\dotnet.exe'
 & $dotnet tool restore
 & $dotnet run --project .\backend\src\NetflixWatchLists.Api\NetflixWatchLists.Api.csproj
@@ -53,6 +61,38 @@ MySQL escucha en `localhost:3307` (el puerto interno del contenedor sigue siendo
 - 12 géneros, 13 películas/series y dos listas con contenido
 
 Las contraseñas se guardan usando el hasher de ASP.NET Core Identity. No uses las cuentas ni credenciales de demostración en producción. El seeding está desactivado fuera de `Development`.
+
+## Servicios de aplicación y pruebas
+
+La lógica principal está separada en servicios (`AuthenticationService`, `MediaCatalogService` y `WatchlistService`) que dependen de interfaces de repositorio. Infrastructure implementa esos repositorios con EF Core; `Program.cs` registra cada interfaz e implementación con ciclo de vida `Scoped`. Así los servicios se pueden probar sin conectarse a MySQL y los detalles de persistencia no se filtran a la capa de aplicación.
+
+Las reglas cubiertas incluyen validación de credenciales, filtros y detalle del catálogo, propiedad de listas, prevención de elementos duplicados y operaciones de añadir/eliminar contenido. Para ejecutar las pruebas:
+
+```powershell
+$dotnet = Join-Path $env:LOCALAPPDATA 'Programs\dotnet8\dotnet.exe'
+& $dotnet test .\NetflixWatchLists.sln
+```
+
+Los tests usan xUnit y Moq; los repositorios y servicios se mantienen detrás de interfaces para aislar la lógica probada.
+
+## API y autenticación
+
+- `POST /api/auth/login` valida las credenciales y devuelve un token de acceso JWT; las credenciales no válidas reciben `401`.
+- `GET /api/media?title=&type=&genreId=&releaseYear=` consulta el catálogo y permite combinar filtros. `GET /api/media/{id}` devuelve el detalle y `GET /api/genres` los géneros disponibles.
+- `GET/POST /api/watchlists`, `GET /api/watchlists/{id}` y las rutas `POST/DELETE /api/watchlists/{id}/items/{mediaItemId}` requieren `Authorization: Bearer <token>`. El identificador del usuario se toma del claim `sub`, nunca del cuerpo de la petición.
+- La API devuelve `400` para solicitudes inválidas, `404` para recursos inexistentes y `409` para conflictos de negocio. Los errores inesperados se registran en el servidor y no exponen detalles internos.
+
+La clave de firma no se guarda en `appsettings.json`. Si arrancas la API manualmente, crea una clave aleatoria de 32 bytes para esa sesión antes de ejecutarla:
+
+```powershell
+$bytes = New-Object byte[] 32
+[System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+$env:Jwt__SigningKey = [Convert]::ToBase64String($bytes)
+$dotnet = Join-Path $env:LOCALAPPDATA 'Programs\dotnet8\dotnet.exe'
+& $dotnet run --project .\backend\src\NetflixWatchLists.Api\NetflixWatchLists.Api.csproj
+```
+
+La clave debe mantenerse fuera del repositorio y configurarse mediante un gestor de secretos en otros entornos. La duración predeterminada es 60 minutos y puede cambiarse con `Jwt__AccessTokenMinutes`. Swagger permite introducir el token con el botón **Authorize**; solo marca como protegidas las operaciones de listas.
 
 Para crear una migración nueva, restaura la herramienta local con `dotnet tool restore` y ejecuta:
 
@@ -68,4 +108,4 @@ En equipos donde `dotnet --version` ya apunte al SDK 8, se puede sustituir `$dot
 
 ## Estado de desarrollo
 
-Las Fases 1 y 2 incluyen la estructura, el modelo, la conexión MySQL, la migración inicial y el seeding de desarrollo. Los servicios, endpoints de negocio, autenticación y pruebas de la lógica se completarán en fases posteriores.
+Las fases completadas hasta ahora incluyen la estructura, el modelo, la conexión MySQL, la migración inicial, el seeding de desarrollo, los servicios de aplicación, los endpoints REST y la autenticación JWT. El frontend Vue se abordará más adelante.
