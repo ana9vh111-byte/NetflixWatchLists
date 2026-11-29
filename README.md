@@ -2,6 +2,14 @@
 
 Aplicación para consultar un catálogo de películas y series y organizarlo en listas de seguimiento personales.
 
+## Requisitos para ejecutar localmente
+
+- .NET 8 SDK (`dotnet --version` debe mostrar una versión `8.0.x`).
+- Docker Desktop con Docker Compose v2.
+- Node.js LTS y npm.
+
+La aplicación no está desplegada en un servidor público: quien la evalúe debe clonar el repositorio y arrancar sus servicios siguiendo estos pasos.
+
 ## Arquitectura
 
 La solución se organiza en proyectos pequeños con responsabilidades explícitas:
@@ -49,9 +57,8 @@ En PowerShell, crea una clave aleatoria para esta sesión y arranca la API:
 $bytes = New-Object byte[] 32
 [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
 $env:Jwt__SigningKey = [Convert]::ToBase64String($bytes)
-$dotnet = Join-Path $env:LOCALAPPDATA 'Programs\dotnet8\dotnet.exe'
-& $dotnet tool restore
-& $dotnet run --project .\backend\src\NetflixWatchLists.Api\NetflixWatchLists.Api.csproj
+dotnet tool restore
+dotnet run --project .\backend\src\NetflixWatchLists.Api\NetflixWatchLists.Api.csproj
 ```
 
 MySQL escucha en `localhost:3307` (el puerto interno del contenedor sigue siendo `3306`, para no interferir con instalaciones locales), crea `netflix_watchlists` y persiste los datos en el volumen `mysql_data`. Al arrancar, la API aplica las migraciones EF Core. El perfil de lanzamiento usa el entorno `Development`; en ese entorno se insertan datos de demostración únicamente cuando la base está vacía:
@@ -69,8 +76,7 @@ La lógica principal está separada en servicios (`AuthenticationService`, `Medi
 Las reglas cubiertas incluyen validación de credenciales, filtros y detalle del catálogo, propiedad de listas, prevención de elementos duplicados y operaciones de añadir/eliminar contenido. Para ejecutar las pruebas:
 
 ```powershell
-$dotnet = Join-Path $env:LOCALAPPDATA 'Programs\dotnet8\dotnet.exe'
-& $dotnet test .\NetflixWatchLists.sln
+dotnet test .\NetflixWatchLists.sln
 ```
 
 Los tests usan xUnit y Moq; los repositorios y servicios se mantienen detrás de interfaces para aislar la lógica probada.
@@ -88,24 +94,34 @@ La clave de firma no se guarda en `appsettings.json`. Si arrancas la API manualm
 $bytes = New-Object byte[] 32
 [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
 $env:Jwt__SigningKey = [Convert]::ToBase64String($bytes)
-$dotnet = Join-Path $env:LOCALAPPDATA 'Programs\dotnet8\dotnet.exe'
-& $dotnet run --project .\backend\src\NetflixWatchLists.Api\NetflixWatchLists.Api.csproj
+dotnet run --project .\backend\src\NetflixWatchLists.Api\NetflixWatchLists.Api.csproj
 ```
 
 La clave debe mantenerse fuera del repositorio y configurarse mediante un gestor de secretos en otros entornos. La duración predeterminada es 60 minutos y puede cambiarse con `Jwt__AccessTokenMinutes`. Swagger permite introducir el token con el botón **Authorize**; solo marca como protegidas las operaciones de listas.
 
+## Frontend Vue
+
+El frontend separa las vistas de login, catálogo y listas en `frontend/src/views`; los módulos de `frontend/src/api` concentran las llamadas Axios a la API. Durante el desarrollo, Vite reenvía `/api` a `http://localhost:5070`, así que no hace falta habilitar CORS para ejecutar ambos proyectos localmente.
+
+Con la API y MySQL iniciados en una terminal, abre otra terminal de PowerShell:
+
+```powershell
+Set-Location .\frontend
+npm ci
+npm run dev
+```
+
+Abre la URL que muestra Vite (normalmente `http://localhost:5173`) e inicia sesión con la cuenta demo documentada arriba. El token se conserva en `sessionStorage` durante la sesión de la pestaña. Para comprobar la compilación de producción ejecuta `npm run build` desde `frontend`.
+
 Para crear una migración nueva, restaura la herramienta local con `dotnet tool restore` y ejecuta:
 
 ```powershell
-$dotnet = Join-Path $env:LOCALAPPDATA 'Programs\dotnet8\dotnet.exe'
-& $dotnet ef migrations add NombreMigracion `
+dotnet ef migrations add NombreMigracion `
   --project .\backend\src\NetflixWatchLists.Infrastructure\NetflixWatchLists.Infrastructure.csproj `
   --startup-project .\backend\src\NetflixWatchLists.Api\NetflixWatchLists.Api.csproj `
   --output-dir Persistence\Migrations
 ```
 
-En equipos donde `dotnet --version` ya apunte al SDK 8, se puede sustituir `$dotnet` por `dotnet`.
-
 ## Estado de desarrollo
 
-Las fases completadas hasta ahora incluyen la estructura, el modelo, la conexión MySQL, la migración inicial, el seeding de desarrollo, los servicios de aplicación, los endpoints REST y la autenticación JWT. El frontend Vue se abordará más adelante.
+Las fases completadas hasta ahora incluyen la estructura, el modelo, la conexión MySQL, la migración inicial, el seeding de desarrollo, los servicios de aplicación, los endpoints REST, la autenticación JWT y la interfaz Vue para iniciar sesión, explorar el catálogo y gestionar listas.
